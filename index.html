@@ -149,6 +149,11 @@ tr.current td { color: var(--blue); }
 .tools { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 32px; font-size: 15px; }
 #restore { display: none; margin-top: 20px; gap: 12px; }
 #restore.open { display: grid; }
+#syncPanel { display: none; margin-top: 24px; max-width: 520px; gap: 4px; }
+#syncPanel.open { display: grid; }
+#syncPanel .field input { text-align: left; font-size: 16px; }
+#syncPanel .field { grid-template-columns: 70px minmax(0, 1fr); }
+#syncPanel div { margin-top: 16px; display: flex; gap: 24px; align-items: center; }
 
 footer { padding: 24px 22px 40px; font-size: 12px; color: var(--soft); background: var(--alt); }
 footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -261,11 +266,21 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
       <button class="link more" id="copyCsv">Copy as CSV</button>
       <button class="link more" id="copyBackup">Copy backup</button>
       <button class="link more" id="showRestore">Restore a backup</button>
+      <button class="link more" id="showSync">Sync with GitHub</button>
     </div>
     <div id="restore">
       <textarea id="restoreText" placeholder="Paste a backup here"></textarea>
       <div><button class="pill" id="restoreGo">Merge</button> <span class="saved" id="restoreMsg"></span></div>
     </div>
+    <form id="syncPanel" autocomplete="off">
+      <p class="saved" style="margin:0">Keeps a copy of your days in a private GitHub repo, so every computer you use stays in step.
+        Make a <a href="https://github.com/settings/personal-access-tokens/new">fine-grained token</a> for just that repo,
+        with <b>Contents: read and write</b>, and paste it here. It's only stored in this browser.</p>
+      <label class="field"><span>Repo</span><input id="syncRepo" placeholder="you/work-day-data" spellcheck="false"></label>
+      <label class="field"><span>Token</span><input id="syncToken" type="password" placeholder="github_pat_…" spellcheck="false"></label>
+      <div><button class="pill" id="syncGo">Connect</button> <button type="button" class="link" id="syncOff">Disconnect</button></div>
+      <p class="saved" id="syncMsg"></p>
+    </form>
   </div>
 </section>
 
@@ -302,7 +317,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     switch: [[10, 5], [15, 5], [20, 5], [25, 5]],
   };
 
-  // ---- storage ----
+  // storage
   const KEY = 'wdt.v1';
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -326,9 +341,104 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     pushLater(k);
   }
 
-  function pushLater() {}
+  // github sync (optional)
+  // saves everything to data.json in a private repo so home + work match.
+  // token only has access to that one repo. lives in localStorage
+  const SYNC_KEY = 'wdt.sync';
+  let sync = null;
+  try { sync = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) {}
+  let syncTimer = null, syncing = false, queued = false, conflicts = 0;
 
-  // ---- timer ----
+  const toB64 = str => {
+    let bin = '';
+    new TextEncoder().encode(str).forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin);
+  };
+  const fromB64 = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+  function github(method, body) {
+    return fetch(`https://api.github.com/repos/${sync.repo}/contents/data.json`, {
+      method,
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${sync.token}`,
+        Accept: 'application/vnd.github+json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  // whichever copy of a day was edited last wins
+  function mergeDays(days) {
+    let n = 0;
+    for (const [k, d] of Object.entries(days || {})) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !d || typeof d !== 'object') continue;
+      const mine = state.days[k];
+      if (!mine || (d.updated || 0) > (mine.updated || 0)) {
+        state.days[k] = Object.assign({ am: {}, pm: {}, sessions: [], dist: 0, notes: '' }, d, { date: k });
+        n++;
+      }
+    }
+    return n;
+  }
+
+  function syncStatus(msg) {
+    $('storage').textContent = msg;
+    $('syncMsg').textContent = msg;
+  }
+
+  async function syncNow() {
+    if (!sync) return;
+    if (syncing) { queued = true; return; }
+    syncing = true;
+    try {
+      const res = await github('GET');
+      let remote = {}, sha;
+      if (res.ok) {
+        const file = await res.json();
+        sha = file.sha;
+        remote = JSON.parse(fromB64(file.content)).days || {};
+      } else if (res.status !== 404) {
+        throw res;  // 404 = no data.json yet, fine
+      }
+
+      if (mergeDays(remote)) { save(); showDay(); showFigures(); }
+
+      const ahead = Object.keys(state.days).some(k => (state.days[k].updated || 0) > (remote[k]?.updated || 0));
+      if (ahead) {
+        const put = await github('PUT', {
+          message: `Log ${todayKey()}`,
+          content: toB64(JSON.stringify({ days: state.days }, null, 1)),
+          ...(sha ? { sha } : {}),
+        });
+        // 409 = other computer got there first, just retry
+        if (put.status === 409 && conflicts < 3) { conflicts++; queued = true; syncing = false; setTimeout(syncNow, 1500); return; }
+        if (!put.ok) throw put;
+      }
+      conflicts = 0;
+      syncStatus(`Synced with GitHub at ${niceTime(Date.now())}.`);
+    } catch (e) {
+      const s = e && e.status;
+      syncStatus(
+        s === 401 ? "GitHub sync: token rejected. It may have expired." :
+        s === 403 || s === 404 ? "GitHub sync: this token can't write to that repo." :
+        "GitHub sync didn't work just now. It'll try again."
+      );
+    }
+    syncing = false;
+    if (queued) { queued = false; setTimeout(syncNow, 1500); }
+  }
+
+  function pushLater() {
+    if (!sync) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncNow, 4000);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  setInterval(() => { if (!document.hidden) syncNow(); }, 120000);
+
+  // timer
   let audio = null;
   function chime() {
     if (!audio) return;
@@ -412,7 +522,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   }, 250);
 
   $('start').onclick = () => {
-    // audio and notifications both need a click before they'll work
+    // browsers won't allow sound/notifications until you click something
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
     try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) {}
 
@@ -474,7 +584,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   $('personalMin').onchange = () => { state.cfg.p = Math.max(1, Math.min(120, +$('personalMin').value || 5)); settingsChanged(); };
   $('auto').onchange = () => { state.cfg.auto = $('auto').checked; save(); };
 
-  // ---- today's figures ----
+  // today's figures
   function totals(d) {
     const work = (d.sessions || []).filter(s => s.kind === 'work');
     return { focus: work.reduce((a, s) => a + s.min, 0), blocks: work.length, dist: d.dist || 0 };
@@ -487,7 +597,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     $('today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
-  // ---- daily log ----
+  // daily log
   const fieldHtml = (part, [k, label]) =>
     `<label class="field"><span>${label}</span><input id="${part}-${k}" data-part="${part}" data-k="${k}" type="number" inputmode="numeric" min="0" placeholder="–"></label>`;
   $('amFields').innerHTML = MORNING.map(f => fieldHtml('am', f)).join('');
@@ -520,7 +630,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   $('notes').addEventListener('input', () => { day(selected).notes = $('notes').value; changed(selected); });
   $('day').addEventListener('change', () => { if ($('day').value) { selected = $('day').value; showDay(); } });
 
-  // ---- progress ----
+  // progress
   function showProgress() {
     const d = state.days[selected] || { am: {}, pm: {}, sessions: [] };
     $('progressTitle').textContent = selected === todayKey() ? 'How today went.' : `${niceDay(selected)}.`;
@@ -550,7 +660,8 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     $('totals').innerHTML = big.map(([l, v]) => `<div><b>${esc(v)}</b><span>${l}</span></div>`).join('');
   }
 
-  // ---- history ----
+  // history
+  // TODO: weekly totals?
   const span = (a, b) => (a == null && b == null) ? '–' : `${a ?? '–'} → ${b ?? '–'}`;
   function showHistory() {
     const keys = Object.keys(state.days).filter(k => state.days[k].updated).sort().reverse();
@@ -579,7 +690,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     $('day').scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  // ---- export / import ----
+  // export / import
   async function copy(text, btn) {
     const label = btn.textContent;
     try {
@@ -607,16 +718,8 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   $('restoreGo').onclick = () => {
     try {
       const data = JSON.parse($('restoreText').value);
-      let n = 0;
-      for (const [k, d] of Object.entries(data.days || {})) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || typeof d !== 'object') continue;
-        const mine = state.days[k];
-        if (!mine || (d.updated || 0) > (mine.updated || 0)) {
-          state.days[k] = Object.assign({ am: {}, pm: {}, sessions: [], dist: 0, notes: '' }, d, { date: k });
-          pushLater(k);
-          n++;
-        }
-      }
+      const n = mergeDays(data.days);
+      if (n) pushLater();
       save(); showDay(); showFigures();
       $('restoreMsg').textContent = `Merged ${n} day${n === 1 ? '' : 's'}.`;
     } catch (e) {
@@ -624,10 +727,35 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     }
   };
 
-  // ---- start up ----
+  $('showSync').onclick = () => {
+    $('syncPanel').classList.toggle('open');
+    $('syncRepo').value = sync ? sync.repo : '';
+    $('syncToken').value = '';
+    $('syncMsg').textContent = sync ? `Connected to ${sync.repo}.` : '';
+  };
+  $('syncPanel').onsubmit = e => {
+    e.preventDefault();
+    const repo = $('syncRepo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+    const token = $('syncToken').value.trim() || sync?.token;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { $('syncMsg').textContent = 'Repo should look like you/work-day-data.'; return; }
+    if (!token) { $('syncMsg').textContent = 'Paste the token too.'; return; }
+    sync = { repo, token };
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (err) {}
+    $('syncToken').value = '';
+    syncStatus('Connecting…');
+    syncNow();
+  };
+  $('syncOff').onclick = () => {
+    sync = null;
+    try { localStorage.removeItem(SYNC_KEY); } catch (err) {}
+    syncStatus('Disconnected. Everything is saved in this browser only.');
+  };
+
+  // go
   if (state.t.run && secondsLeft() <= 0) endPhase(false);
   if (!state.t.len) state.t.len = state.t.left = lengthOf('work');
   showSettings(); showFigures(); showDay(); drawTimer();
+  if (sync) syncNow();
 }
 </script>
 </body>
