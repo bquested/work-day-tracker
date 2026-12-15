@@ -1,18 +1,23 @@
-# Work day tracker
+# work-day-tracker
 
-A small page I use to keep myself on track on work-from-home days.
+Little page I made to stay on track on WFH days.
 
-**Live:** https://bquested.github.io/work-day-tracker/
+https://bquested.github.io/work-day-tracker/
 
-## What it does
+Timer at the top. Either a straight focus block or flip between work and personal stuff (I mostly do 10 work / 5 personal). There's a "got distracted" button so I can't lie to myself.
 
-- **Focus timer.** Either one solid block (25/45/60/90 min) or a work/personal switch, e.g. 10 min work, 5 min personal, back and forth. Chimes when it's time to swap.
-- **"Got distracted" button.** Keeps me honest.
-- **Start / end of day numbers.** Diaries due, overdue, inbox count and CCTV reviews in the morning. Same again at the end of the day, plus emails sent and CCTV reviews done.
-- **History.** Every day in a table. Copy it out as CSV, or copy a backup to move it to another machine.
+Below that I put in my numbers first thing in the morning (diaries due, overdue, inbox, CCTV reviews left) and again at the end of the day with emails sent and CCTV done. History table at the bottom, can copy it out as CSV.
 
-## Notes
+It's just one html file, no build, nothing to install. Everything saves to the browser.
 
-It's one HTML file. No build step, no dependencies, nothing to install. Data stays in your browser's local storage, so it never leaves the machine. Clearing site data will wipe it, so take a backup now and then.
+## Syncing between computers
 
-To run it offline, download `index.html` and open it.
+Optional. Keeps a copy in a private repo so home and work stay the same.
+
+1. Make a private repo (mine's `work-day-data`)
+2. GitHub > Settings > Developer settings > Fine-grained tokens > Generate new token
+   - Repository access: only select repositories, pick the data repo
+   - Permissions: Contents, read and write
+3. On the page: History > Sync with GitHub, put in the repo name and paste the token
+
+Do step 3 on each computer. The token only gets saved in that browser.
