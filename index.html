@@ -155,6 +155,53 @@ tr.current td { color: var(--blue); }
 #syncPanel .field { grid-template-columns: 70px minmax(0, 1fr); }
 #syncPanel div { margin-top: 16px; display: flex; gap: 24px; align-items: center; }
 
+/* sound + keys */
+.settings select { font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); min-height: 40px; padding: 0 4px; }
+.settings input[type=range] { width: 110px; border: 0; padding: 0; min-height: 0; accent-color: var(--blue); }
+.sound { margin-top: 20px; }
+.keys { font-size: 13px; color: var(--soft); margin: 18px 0 0; }
+kbd { font: 12px "Helvetica Neue", Helvetica, Arial, sans-serif; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: var(--ink); background: var(--bg); }
+dialog { border: 0; border-radius: 14px; padding: 28px 32px; background: var(--bg); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); max-width: min(420px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.3); }
+dialog h3 { margin-bottom: 14px; }
+dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 18px; margin: 0 0 20px; font-size: 15px; }
+dialog dt { text-align: right; }
+dialog dd { margin: 0; }
+#toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); background: var(--nav); color: #f5f5f7; padding: 10px 18px; border-radius: 980px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 10; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* trends */
+.viz {
+  --s1: light-dark(#257de0, #338ced);
+  --s2: light-dark(#f47230, #e76624);
+  --s3: light-dark(#00b894, #00a888);
+  --s4: light-dark(#f2a600, #d28e05);
+}
+.range { margin: 0; justify-content: flex-end; gap: 22px; }
+.weekstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-bottom: 56px; }
+@media (max-width: 720px) { .weekstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.weekstats b { display: block; font-size: clamp(32px, 4.5vw, 44px); font-weight: 200; line-height: 1.1; }
+.weekstats span { display: block; font-size: 14px; }
+.weekstats small { display: block; font-size: 13px; color: var(--soft); margin-top: 2px; }
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 56px; margin-top: 56px; }
+@media (max-width: 720px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+.chart h3 { margin: 0; font-size: 17px; }
+.chart .head { font-size: 14px; color: var(--soft); margin: 2px 0 14px; }
+.legend { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 13px; color: var(--soft); margin: -6px 0 14px; }
+.legend i, .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.plot { position: relative; height: 200px; border-radius: 6px; touch-action: pan-y; }
+.plot.tall { height: 240px; }
+.plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.plot .grid { stroke: var(--line); stroke-width: 1; }
+.plot .base { stroke: var(--soft); stroke-width: 1; }
+.plot text { fill: var(--soft); font-size: 12px; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.plot text.end { fill: var(--ink); font-size: 13px; }
+.plot .hov { fill: var(--ink); opacity: .05; }
+.plot .hair { stroke: var(--soft); stroke-width: 1; }
+.tip { position: absolute; top: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; line-height: 1.6; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.08); white-space: nowrap; z-index: 2; }
+.tip b { font-weight: 500; }
+.tip .row { display: flex; justify-content: space-between; gap: 16px; }
+
 footer { padding: 24px 22px 40px; font-size: 12px; color: var(--soft); background: var(--alt); }
 footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line); padding-top: 16px; }
 
@@ -202,6 +249,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
       <button class="link" id="reset">Reset</button>
       <button class="link" id="distracted">Got distracted</button>
     </div>
+    <p class="keys"><kbd>Space</kbd> start / pause &nbsp; <kbd>D</kbd> distracted &nbsp; <kbd>S</kbd> skip &nbsp; <button class="link" id="showKeys">more shortcuts</button></p>
 
     <div class="settings">
       <label>Work <input id="workMin" type="number" inputmode="numeric" min="1" max="240"> min</label>
@@ -209,6 +257,20 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
       <label class="check" id="autoWrap"><input type="checkbox" id="auto"> Roll straight into the next one</label>
     </div>
     <div class="presets" id="presets"></div>
+    <div class="settings sound">
+      <label>Sound
+        <select id="sound">
+          <option value="chime">Chime</option>
+          <option value="bell">Bell</option>
+          <option value="soft">Soft</option>
+          <option value="beeps">Beeps</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+      <button class="link" id="testSound">Play it</button>
+      <label class="check"><input type="checkbox" id="warn"> Heads-up a minute before the end</label>
+    </div>
 
     <div class="figures">
       <div><b id="focusToday">0m</b><span>Focused today</span></div>
@@ -258,7 +320,44 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   </div>
 </section>
 
-<section class="alt">
+<section class="alt viz" id="trends">
+  <div class="inner">
+    <div class="loghead">
+      <div>
+        <h2>Trends.</h2>
+        <p class="sub">Workdays only. End of day numbers, or the morning ones if that's all there is.</p>
+      </div>
+      <div class="modes range" id="range">
+        <button data-r="14" aria-pressed="true">2 weeks</button>
+        <button data-r="42" aria-pressed="false">6 weeks</button>
+        <button data-r="91" aria-pressed="false">3 months</button>
+      </div>
+    </div>
+    <div class="weekstats" id="weekStats"></div>
+    <div id="trendCharts">
+      <div class="chart">
+        <h3>Overall workload</h3>
+        <p class="head" id="hWork"></p>
+        <div class="legend">
+          <span><i style="background:var(--s1)"></i>Diaries due</span>
+          <span><i style="background:var(--s2)"></i>Overdue</span>
+          <span><i style="background:var(--s3)"></i>Inbox</span>
+          <span><i style="background:var(--s4)"></i>CCTV left</span>
+        </div>
+        <div class="plot tall" id="cWork"></div>
+      </div>
+      <div class="charts">
+        <div class="chart"><h3>Overdue diaries</h3><p class="head" id="hOver"></p><div class="plot" id="cOver"></div></div>
+        <div class="chart"><h3>Inbox</h3><p class="head" id="hInbox"></p><div class="plot" id="cInbox"></div></div>
+        <div class="chart"><h3>Emails sent</h3><p class="head" id="hSent"></p><div class="plot" id="cSent"></div></div>
+        <div class="chart"><h3>Time focused</h3><p class="head" id="hFocus"></p><div class="plot" id="cFocus"></div></div>
+      </div>
+    </div>
+    <p class="empty" id="trendEmpty">Log a few days and this fills in.</p>
+  </div>
+</section>
+
+<section>
   <div class="inner">
     <h2>History.</h2>
     <div id="history"></div>
@@ -283,6 +382,23 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     </form>
   </div>
 </section>
+
+<dialog id="keysDialog">
+  <h3>Keyboard shortcuts</h3>
+  <dl>
+    <dt><kbd>Space</kbd></dt><dd>Start / pause</dd>
+    <dt><kbd>S</kbd></dt><dd>Skip to the next interval</dd>
+    <dt><kbd>R</kbd></dt><dd>Reset the timer</dd>
+    <dt><kbd>D</kbd></dt><dd>Got distracted</dd>
+    <dt><kbd>F</kbd> / <kbd>W</kbd></dt><dd>Focus block / work &amp; personal</dd>
+    <dt><kbd>M</kbd></dt><dd>Sound on / off</dd>
+    <dt><kbd>L</kbd></dt><dd>Jump to today's log</dd>
+    <dt><kbd>T</kbd></dt><dd>Jump to trends</dd>
+    <dt><kbd>?</kbd></dt><dd>This list</dd>
+  </dl>
+  <button class="pill" id="closeKeys">Done</button>
+</dialog>
+<div id="toast" role="status"></div>
 
 <footer><div id="storage">Everything is saved in this browser. Nothing leaves your machine.</div></footer>
 
@@ -326,6 +442,8 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     cfg: { mode: 'focus', w: 25, p: 5, auto: true },
     t: { phase: 'work', run: false, end: 0, left: 25 * 60, len: 25 * 60 },
   }, state || {});
+
+  state.cfg = Object.assign({ sound: 'chime', vol: 0.6, warn: false, range: 14 }, state.cfg);
 
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
@@ -440,22 +558,44 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   setInterval(() => { if (!document.hidden) syncNow(); }, 120000);
 
   // timer
+  // sounds. all generated with WebAudio, no files needed
   let audio = null;
-  function chime() {
-    if (!audio) return;
-    try {
-      const t = audio.currentTime;
-      [0, 0.3].forEach((offset, i) => {
-        const osc = audio.createOscillator(), gain = audio.createGain();
-        osc.frequency.value = i ? 1046 : 784;
-        osc.connect(gain); gain.connect(audio.destination);
-        gain.gain.setValueAtTime(0.0001, t + offset);
-        gain.gain.exponentialRampToValueAtTime(0.2, t + offset + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.4);
-        osc.start(t + offset); osc.stop(t + offset + 0.45);
-      });
-    } catch (e) {}
+  function wakeAudio() {
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
   }
+  function tone(freq, start, dur, type = 'sine', vol = 1) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    osc.connect(gain); gain.connect(audio.destination);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * state.cfg.vol * 0.35), start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.start(start); osc.stop(start + dur + 0.05);
+  }
+  const SOUNDS = {
+    chime: t => { tone(784, t, 0.45); tone(1046, t + 0.3, 0.7); },
+    bell: t => { [1, 2.76, 5.4].forEach((m, i) => tone(523 * m, t, 2.4 / (i + 1), 'sine', 1 / (i + 1.5))); },
+    soft: t => { tone(440, t, 1.1, 'sine', 0.7); tone(660, t + 0.45, 1.3, 'sine', 0.5); },
+    beeps: t => { [0, 0.18, 0.36].forEach(o => tone(1000, t + o, 0.1, 'square', 0.3)); },
+  };
+  function playSound(name = state.cfg.sound) {
+    if (!audio || !SOUNDS[name] || !state.cfg.vol) return;
+    try { SOUNDS[name](audio.currentTime + 0.02); } catch (e) {}
+  }
+  function headsUp() {
+    if (!audio || state.cfg.sound === 'off' || !state.cfg.vol) return;
+    try { tone(880, audio.currentTime + 0.02, 0.35, 'sine', 0.5); } catch (e) {}
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    $('toast').textContent = msg;
+    $('toast').classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('on'), 1600);
+  }
+
   function notify(text) {
     try {
       if ('Notification' in window && Notification.permission === 'granted') new Notification('Work day', { body: text });
@@ -482,6 +622,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
 
     state.t.phase = state.cfg.mode === 'switch' && finished === 'work' ? 'personal' : 'work';
     state.t.len = state.t.left = lengthOf(state.t.phase);
+    state.t.warned = false;
 
     const keepGoing = state.t.run && state.cfg.mode === 'switch' && state.cfg.auto;
     state.t.run = keepGoing;
@@ -489,7 +630,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     save();
 
     if (!early) {
-      chime();
+      playSound();
       if (finished === 'personal') notify('Back to work.');
       else notify(state.cfg.mode === 'switch' ? 'Nice. Personal time.' : 'Block done. Take a breather.');
     }
@@ -518,13 +659,18 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   }
 
   setInterval(() => {
-    if (state.t.run && secondsLeft() <= 0) endPhase(false);
-    else drawTimer();
+    if (state.t.run && secondsLeft() <= 0) return endPhase(false);
+    if (state.t.run && state.cfg.warn && !state.t.warned && state.t.len > 120 && secondsLeft() <= 60) {
+      state.t.warned = true;
+      save();
+      headsUp();
+    }
+    drawTimer();
   }, 250);
 
   $('start').onclick = () => {
     // browsers won't allow sound/notifications until you click something
-    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+    wakeAudio();
     try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) {}
 
     if (state.t.run) { state.t.left = secondsLeft(); state.t.run = false; }
@@ -533,7 +679,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   };
   $('skip').onclick = () => endPhase(true);
   $('reset').onclick = () => {
-    state.t.phase = 'work'; state.t.run = false;
+    state.t.phase = 'work'; state.t.run = false; state.t.warned = false;
     state.t.len = state.t.left = lengthOf('work');
     save(); drawTimer();
   };
@@ -547,7 +693,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   };
 
   function settingsChanged() {
-    if (!state.t.run) state.t.len = state.t.left = lengthOf(state.t.phase);
+    if (!state.t.run) { state.t.len = state.t.left = lengthOf(state.t.phase); state.t.warned = false; }
     save(); showSettings(); drawTimer();
   }
   function showSettings() {
@@ -556,6 +702,9 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     $('workMin').value = state.cfg.w;
     $('personalMin').value = state.cfg.p;
     $('auto').checked = state.cfg.auto;
+    $('sound').value = state.cfg.sound;
+    $('vol').value = state.cfg.vol;
+    $('warn').checked = state.cfg.warn;
     $('personalWrap').style.display = sw ? '' : 'none';
     $('autoWrap').style.display = sw ? '' : 'none';
     $('presets').innerHTML = PRESETS[state.cfg.mode].map(([w, p]) => {
@@ -584,6 +733,56 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   $('workMin').onchange = () => { state.cfg.w = Math.max(1, Math.min(240, +$('workMin').value || 25)); settingsChanged(); };
   $('personalMin').onchange = () => { state.cfg.p = Math.max(1, Math.min(120, +$('personalMin').value || 5)); settingsChanged(); };
   $('auto').onchange = () => { state.cfg.auto = $('auto').checked; save(); };
+  $('sound').onchange = () => { state.cfg.sound = $('sound').value; save(); wakeAudio(); playSound(); };
+  $('vol').oninput = () => { state.cfg.vol = +$('vol').value; save(); };
+  $('vol').onchange = () => { wakeAudio(); playSound(); };
+  $('testSound').onclick = () => { wakeAudio(); playSound(state.cfg.sound === 'off' ? 'chime' : state.cfg.sound); };
+  $('warn').onchange = () => { state.cfg.warn = $('warn').checked; save(); };
+
+  // keyboard
+  $('showKeys').onclick = () => $('keysDialog').showModal();
+  $('closeKeys').onclick = () => $('keysDialog').close();
+  $('keysDialog').onclick = e => { if (e.target === $('keysDialog')) $('keysDialog').close(); };
+
+  function jumpTo(el) {
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  }
+  const KEYS = {
+    ' ': () => $('start').click(),
+    s: () => { $('skip').click(); toast('Skipped'); },
+    r: () => { $('reset').click(); toast('Timer reset'); },
+    d: () => { $('distracted').click(); toast('Distraction logged'); },
+    f: () => $('modes').querySelector('[data-mode=focus]').click(),
+    w: () => $('modes').querySelector('[data-mode=switch]').click(),
+    m: () => {
+      if (state.cfg.sound === 'off') state.cfg.sound = state.cfg.lastSound || 'chime';
+      else { state.cfg.lastSound = state.cfg.sound; state.cfg.sound = 'off'; }
+      save(); showSettings();
+      toast(state.cfg.sound === 'off' ? 'Sound off' : 'Sound on');
+    },
+    l: () => {
+      selected = todayKey(); showDay();
+      const field = new Date().getHours() < 12 ? $('am-due') : $('pm-due');
+      jumpTo(field);
+      field.focus({ preventScroll: true });
+    },
+    t: () => jumpTo($('trends')),
+    '?': () => $('keysDialog').showModal(),
+  };
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    const t = e.target;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
+    if (e.key === 'Escape' && typing) { t.blur(); return; }
+    if (typing || $('keysDialog').open) return;
+    // space on a focused button should just press that button
+    if (t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    const fn = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!fn) return;
+    e.preventDefault();
+    wakeAudio();
+    fn();
+  });
 
   // today's figures
   function totals(d) {
@@ -665,6 +864,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   // TODO: weekly totals?
   const span = (a, b) => (a == null && b == null) ? '–' : `${a ?? '–'} → ${b ?? '–'}`;
   function showHistory() {
+    showTrends();
     const keys = Object.keys(state.days).filter(k => state.days[k].updated).sort().reverse();
     if (!keys.length) {
       $('history').innerHTML = '<p class="empty">Nothing logged yet. Days will show up here as you go.</p>';
@@ -689,6 +889,256 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     selected = b.dataset.k;
     showDay();
     $('day').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  // trends
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const shortDay = d => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const endOf = (rec, f) => rec ? (rec.pm[f] ?? rec.am[f] ?? null) : null;
+
+  // workdays in the range, plus any weekend day that actually has something logged
+  function trendDays(n) {
+    const out = [], now = new Date();
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const k = dateKey(d), rec = state.days[k]?.updated ? state.days[k] : null;
+      if (d.getDay() % 6 === 0 && !rec) continue;
+      out.push({ k, d, rec });
+    }
+    return out;
+  }
+
+  function niceMax(v, unit) {
+    if (unit) return Math.max(unit, Math.ceil(v / 3 / unit) * unit) * 3;
+    let third = Math.max(1, v / 3);
+    const mag = 10 ** Math.floor(Math.log10(third));
+    third = [1, 2, 2.5, 5, 10].map(m => m * mag).find(x => x >= third && (mag >= 10 || Number.isInteger(x)));
+    return third * 3;
+  }
+
+  const charts = {};
+  function makeChart(id) {
+    const el = $(id);
+    const c = { el, i: null };
+    el.innerHTML = '<svg></svg><div class="tip" hidden></div>';
+    c.svg = el.querySelector('svg');
+    c.tip = el.querySelector('.tip');
+    el.tabIndex = 0;
+    const pick = x => {
+      const r = c.svg.getBoundingClientRect();
+      return Math.max(0, Math.min(c.rows.length - 1, Math.floor((x - r.left - c.L) / c.band)));
+    };
+    el.addEventListener('pointermove', e => { if (c.rows?.length) { c.i = pick(e.clientX); draw(c); } });
+    el.addEventListener('pointerleave', () => { c.i = null; draw(c); });
+    el.addEventListener('blur', () => { c.i = null; draw(c); });
+    el.addEventListener('keydown', e => {
+      if (!c.rows?.length || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault();
+      const step = e.key === 'ArrowLeft' ? -1 : 1;
+      c.i = c.i == null ? c.rows.length - 1 : Math.max(0, Math.min(c.rows.length - 1, c.i + step));
+      draw(c);
+    });
+    return (charts[id] = c);
+  }
+
+  function roundTop(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+
+  function draw(c) {
+    const rows = c.rows;
+    const W = c.el.clientWidth, H = c.el.clientHeight;
+    if (!rows || !W) return;
+    const L = 36, R = 34, T = 10, B = 26;
+    const n = rows.length, band = (W - L - R) / n;
+    c.L = L; c.band = band;
+
+    const total = r => c.type === 'stack'
+      ? (c.series.some(s => r[s.key] != null) ? c.series.reduce((a, s) => a + (r[s.key] || 0), 0) : null)
+      : r[c.series[0].key];
+    const max = niceMax(Math.max(0, ...rows.map(total).filter(v => v != null)), c.unit);
+    const y = v => T + (H - T - B) * (1 - v / max);
+    const x = i => L + band * (i + 0.5);
+    let g = '';
+
+    for (let j = 1; j <= 3; j++) {
+      const v = max * j / 3;
+      g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`;
+      g += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${c.axis ? c.axis(v) : v}</text>`;
+    }
+    g += `<line class="base" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>`;
+    g += `<text x="${L - 8}" y="${y(0) + 4}" text-anchor="end">0</text>`;
+
+    const every = Math.ceil(56 / band);
+    rows.forEach((r, i) => {
+      if ((n - 1 - i) % every === 0) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(shortDay(r.d))}</text>`;
+    });
+
+    if (c.i != null) {
+      g += c.type === 'line'
+        ? `<line class="hair" x1="${x(c.i)}" x2="${x(c.i)}" y1="${T}" y2="${y(0)}"/>`
+        : `<rect class="hov" x="${L + band * c.i}" y="${T}" width="${band}" height="${y(0) - T}"/>`;
+    }
+
+    const bw = Math.max(2, Math.min(band * 0.62, 26));
+    if (c.type === 'bar') {
+      const s = c.series[0];
+      rows.forEach((r, i) => {
+        const v = r[s.key];
+        if (v == null || v <= 0) return;
+        g += `<path d="${roundTop(x(i) - bw / 2, y(v), bw, y(0) - y(v), 4)}" style="fill:${s.color}"/>`;
+      });
+    } else if (c.type === 'stack') {
+      rows.forEach((r, i) => {
+        const parts = c.series.filter(s => r[s.key] > 0);
+        let base = 0;
+        parts.forEach((s, j) => {
+          const top = base + r[s.key];
+          const y0 = y(base), y1 = y(top) + (j < parts.length - 1 ? 0 : 0);
+          const h = Math.max(1, y0 - y1 - (j ? 2 : 0));
+          g += j === parts.length - 1
+            ? `<path d="${roundTop(x(i) - bw / 2, y1, bw, h, 4)}" style="fill:${s.color}"/>`
+            : `<rect x="${x(i) - bw / 2}" y="${y1}" width="${bw}" height="${h}" style="fill:${s.color}"/>`;
+          base = top;
+        });
+      });
+    } else {
+      const s = c.series[0];
+      let d = '', pen = false, last = null;
+      rows.forEach((r, i) => {
+        const v = r[s.key];
+        if (v == null) { pen = false; return; }
+        d += `${pen ? 'L' : 'M'}${x(i)},${y(v)}`;
+        pen = true;
+        last = i;
+      });
+      g += `<path d="${d}" fill="none" style="stroke:${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      rows.forEach((r, i) => {
+        const v = r[s.key];
+        if (v == null) return;
+        const big = i === c.i || i === last;
+        g += `<circle cx="${x(i)}" cy="${y(v)}" r="${big ? 4.5 : 3}" style="fill:${s.color};stroke:var(--alt)" stroke-width="2"/>`;
+      });
+      if (last != null) g += `<text class="end" x="${x(last) + 9}" y="${y(rows[last][s.key]) + 4}">${rows[last][s.key]}</text>`;
+    }
+    c.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    c.svg.innerHTML = g;
+
+    // tooltip
+    if (c.i == null) { c.tip.hidden = true; return; }
+    const r = rows[c.i];
+    const fmt = c.fmt || (v => v);
+    let html = `<b>${esc(r.d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>`;
+    if (c.type === 'stack') {
+      for (const s of [...c.series].reverse()) html += `<div class="row"><span><i style="background:${s.color}"></i>${s.label}</span><span>${r[s.key] ?? '–'}</span></div>`;
+      html += `<div class="row"><span>Total</span><b>${total(r) ?? '–'}</b></div>`;
+    } else {
+      html += `<div class="row"><span>${c.series[0].label}</span><b>${r[c.series[0].key] == null ? 'not logged' : fmt(r[c.series[0].key])}</b></div>`;
+    }
+    c.tip.innerHTML = html;
+    c.tip.hidden = false;
+    const tw = c.tip.offsetWidth;
+    let left = x(c.i) + 14;
+    if (left + tw > W) left = x(c.i) - tw - 14;
+    c.tip.style.left = Math.max(0, left) + 'px';
+  }
+
+  ['cWork', 'cOver', 'cInbox', 'cSent', 'cFocus'].forEach(makeChart);
+  const trendRO = new ResizeObserver(() => Object.values(charts).forEach(draw));
+  Object.values(charts).forEach(c => trendRO.observe(c.el));
+
+  // "Now 8, down 6 since 2 Dec" or "Averaging 23 a day"
+  function trendLine(rows, key, kind, fmt = v => v) {
+    const pts = rows.filter(r => r[key] != null);
+    if (!pts.length) return 'Nothing logged in this range yet.';
+    if (kind === 'avg') {
+      const avg = pts.reduce((a, r) => a + r[key], 0) / pts.length;
+      return `Averaging ${fmt(Math.round(avg))} a day over ${pts.length} day${pts.length === 1 ? '' : 's'}.`;
+    }
+    const first = pts[0], last = pts[pts.length - 1], diff = last[key] - first[key];
+    if (pts.length === 1) return `${fmt(last[key])} on ${shortDay(last.d)}.`;
+    return `Now ${fmt(last[key])}, ${diff === 0 ? 'same as' : (diff < 0 ? 'down ' : 'up ') + fmt(Math.abs(diff)) + ' since'} ${shortDay(first.d)}.`;
+  }
+
+  function weekStats() {
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+    const week = offset => {
+      const recs = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i - offset * 7);
+        const rec = state.days[dateKey(d)];
+        if (rec?.updated) recs.push(rec);
+      }
+      const lastOver = [...recs].reverse().map(r => endOf(r, 'over')).find(v => v != null);
+      return {
+        any: recs.length > 0,
+        over: lastOver ?? null,
+        sent: recs.reduce((a, r) => a + (r.pm.sent || 0), 0),
+        cctv: recs.reduce((a, r) => a + (r.pm.cctvDone || 0), 0),
+        focus: recs.reduce((a, r) => a + totals(r).focus, 0),
+      };
+    };
+    const a = week(0), b = week(1);
+    const cmp = (now, then, fmt = v => v) => {
+      if (!b.any || then == null || now == null) return 'Nothing to compare with yet';
+      const d = now - then;
+      return d === 0 ? 'Same as last week' : `${d < 0 ? 'Down' : 'Up'} ${fmt(Math.abs(d))} on last week`;
+    };
+    const tiles = [
+      [a.over ?? '–', 'Overdue diaries now', cmp(a.over, b.over)],
+      [a.sent, 'Emails sent this week', cmp(a.sent, b.sent)],
+      [a.cctv, 'CCTV reviews this week', cmp(a.cctv, b.cctv)],
+      [mins(a.focus), 'Focused this week', cmp(a.focus, b.focus, mins)],
+    ];
+    $('weekStats').innerHTML = tiles.map(([v, l, c]) => `<div><b>${esc(v)}</b><span>${l}</span><small>${esc(c)}</small></div>`).join('');
+  }
+
+  function showTrends() {
+    weekStats();
+    for (const b of $('range').children) b.setAttribute('aria-pressed', +b.dataset.r === state.cfg.range);
+    const rows = trendDays(state.cfg.range).map(({ k, d, rec }) => ({
+      k, d,
+      due: endOf(rec, 'due'),
+      over: endOf(rec, 'over'),
+      inbox: endOf(rec, 'inbox'),
+      cctv: endOf(rec, 'cctv'),
+      sent: rec ? rec.pm.sent ?? null : null,
+      focus: rec ? totals(rec).focus : null,
+    }));
+    const hasData = rows.some(r => r.due != null || r.over != null || r.inbox != null || r.sent != null || r.focus);
+    $('trendCharts').hidden = !hasData;
+    $('trendEmpty').hidden = hasData;
+    if (!hasData) return;
+
+    const blue = 'var(--blue)';
+    const set = (id, opts) => { Object.assign(charts[id], opts, { rows }); draw(charts[id]); };
+    rows.forEach(r => { r.load = [r.due, r.over, r.inbox, r.cctv].some(v => v != null) ? (r.due || 0) + (r.over || 0) + (r.inbox || 0) + (r.cctv || 0) : null; });
+
+    set('cWork', { type: 'stack', series: [
+      { key: 'due', label: 'Diaries due', color: 'var(--s1)' },
+      { key: 'over', label: 'Overdue', color: 'var(--s2)' },
+      { key: 'inbox', label: 'Inbox', color: 'var(--s3)' },
+      { key: 'cctv', label: 'CCTV left', color: 'var(--s4)' },
+    ] });
+    set('cOver', { type: 'line', series: [{ key: 'over', label: 'Overdue', color: blue }] });
+    set('cInbox', { type: 'line', series: [{ key: 'inbox', label: 'Inbox', color: blue }] });
+    set('cSent', { type: 'bar', series: [{ key: 'sent', label: 'Sent', color: blue }] });
+    set('cFocus', { type: 'bar', series: [{ key: 'focus', label: 'Focused', color: blue }], unit: 60, axis: v => v / 60 + 'h', fmt: mins });
+
+    $('hWork').textContent = trendLine(rows, 'load', 'change').replace(/^Now (\d+)/, 'Now $1 things on the go');
+    $('hOver').textContent = trendLine(rows, 'over', 'change');
+    $('hInbox').textContent = trendLine(rows, 'inbox', 'change');
+    $('hSent').textContent = trendLine(rows, 'sent', 'avg');
+    $('hFocus').textContent = trendLine(rows.map(r => ({ ...r, focus: r.focus || null })), 'focus', 'avg', mins);
+  }
+  $('range').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.cfg.range = +b.dataset.r;
+    save();
+    showTrends();
   };
 
   // export / import
