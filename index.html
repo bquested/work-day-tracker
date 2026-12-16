@@ -466,6 +466,21 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   let sync = null;
   try { sync = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) {}
   let syncTimer = null, syncing = false, queued = false, conflicts = 0;
+  let checkedRepo = null;
+
+  // refuse to sync into a public repo, otherwise anyone can read data.json
+  async function repoIsPrivate() {
+    if (checkedRepo === sync.repo) return true;
+    const res = await fetch(`https://api.github.com/repos/${sync.repo}`, {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${sync.token}`, Accept: 'application/vnd.github+json' },
+    });
+    if (!res.ok) throw res;
+    const info = await res.json();
+    if (!info.private) return false;
+    checkedRepo = sync.repo;
+    return true;
+  }
 
   const toB64 = str => {
     let bin = '';
@@ -510,6 +525,11 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     if (syncing) { queued = true; return; }
     syncing = true;
     try {
+      if (!(await repoIsPrivate())) {
+        syncStatus(`Sync paused: ${sync.repo} is public, so anyone could read your numbers. Connect a private repo instead.`);
+        syncing = false;
+        return;
+      }
       const res = await github('GET');
       let remote = {}, sha;
       if (res.ok) {
