@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Work day tracker</title>
+<link rel="icon" id="icon" href="data:,">
 <style>
 :root {
   color-scheme: light dark;
@@ -13,6 +14,7 @@
   --soft: light-dark(#86868b, #8e8e93);
   --line: light-dark(#d6d6d6, #2c2c2e);
   --blue: light-dark(#0070c9, #2997ff);
+  --warn: light-dark(#d9480f, #ff8a4c);
   --nav: light-dark(rgba(51,51,51,.92), rgba(29,29,31,.92));
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -75,6 +77,13 @@ button { font: inherit; color: inherit; }
 #phase { font-size: 15px; color: var(--soft); text-transform: none; }
 #clock { font-size: clamp(64px, 13vw, 96px); font-weight: 100; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: 6px 0; }
 #next { font-size: 14px; color: var(--soft); }
+.dial.over #arc { stroke: var(--warn); }
+.dial.over #clock, .dial.over #phase { color: var(--warn); }
+#flash { position: fixed; inset: 0; background: var(--warn); opacity: 0; pointer-events: none; z-index: 4; }
+body.alarm #flash { animation: flash 1.1s ease-in-out infinite alternate; }
+@keyframes flash { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { body.alarm #flash { animation: none; opacity: .14; } }
+.wake { font-size: 14px; color: var(--warn); margin: 14px 0 0; }
 
 .controls { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 32px; flex-wrap: wrap; }
 .pill {
@@ -92,10 +101,11 @@ button { font: inherit; color: inherit; }
 .presets button[aria-pressed=true] { color: var(--ink); }
 .check input { width: 18px; height: 18px; accent-color: var(--blue); }
 
-.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 620px; margin: 56px auto 0; text-align: center; }
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 780px; margin: 56px auto 0; text-align: center; }
 .figures div + div { border-left: 1px solid var(--line); }
 .figures b { display: block; font-size: clamp(32px, 5vw, 44px); font-weight: 200; line-height: 1.1; }
 .figures span { font-size: 14px; color: var(--soft); }
+@media (max-width: 600px) { .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 28px; } .figures div:nth-child(3) { border-left: 0; } }
 
 /* inputs */
 input, textarea {
@@ -249,12 +259,13 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
       <button class="link" id="reset">Reset</button>
       <button class="link" id="distracted">Got distracted</button>
     </div>
-    <p class="keys"><kbd>Space</kbd> start / pause &nbsp; <kbd>D</kbd> distracted &nbsp; <kbd>S</kbd> skip &nbsp; <button class="link" id="showKeys">more shortcuts</button></p>
+    <p class="wake" id="wake" hidden>Sound is asleep. Click anywhere on the page to wake it.</p>
+    <p class="keys"><kbd>Space</kbd> start / pause &nbsp; <kbd>D</kbd> distracted &nbsp; <kbd>S</kbd> break / back &nbsp; <button class="link" id="showKeys">more shortcuts</button></p>
 
     <div class="settings">
       <label>Work <input id="workMin" type="number" inputmode="numeric" min="1" max="240"> min</label>
       <label id="personalWrap">Personal <input id="personalMin" type="number" inputmode="numeric" min="1" max="120"> min</label>
-      <label class="check" id="autoWrap"><input type="checkbox" id="auto"> Roll straight into the next one</label>
+      <label class="check" id="autoWrap"><input type="checkbox" id="auto"> Start the next block without waiting for me</label>
     </div>
     <div class="presets" id="presets"></div>
     <div class="settings sound">
@@ -276,6 +287,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
       <div><b id="focusToday">0m</b><span>Focused today</span></div>
       <div><b id="blocksToday">0</b><span>Work blocks</span></div>
       <div><b id="distToday">0</b><span>Distractions</span></div>
+      <div><b id="overToday">0m</b><span>Personal ran over</span></div>
     </div>
   </div>
 </section>
@@ -386,8 +398,8 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
 <dialog id="keysDialog">
   <h3>Keyboard shortcuts</h3>
   <dl>
-    <dt><kbd>Space</kbd></dt><dd>Start / pause</dd>
-    <dt><kbd>S</kbd></dt><dd>Skip to the next interval</dd>
+    <dt><kbd>Space</kbd></dt><dd>Start / pause, or move on when time's up</dd>
+    <dt><kbd>S</kbd></dt><dd>Break now / back to work now</dd>
     <dt><kbd>R</kbd></dt><dd>Reset the timer</dd>
     <dt><kbd>D</kbd></dt><dd>Got distracted</dd>
     <dt><kbd>F</kbd> / <kbd>W</kbd></dt><dd>Focus block / work &amp; personal</dd>
@@ -399,6 +411,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   <button class="pill" id="closeKeys">Done</button>
 </dialog>
 <div id="toast" role="status"></div>
+<div id="flash"></div>
 
 <footer><div id="storage">Everything is saved in this browser. Nothing leaves your machine.</div></footer>
 
@@ -439,11 +452,13 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   state = Object.assign({
     days: {},
-    cfg: { mode: 'focus', w: 25, p: 5, auto: true },
+    cfg: { mode: 'focus', w: 25, p: 5, auto: false },
     t: { phase: 'work', run: false, end: 0, left: 25 * 60, len: 25 * 60 },
   }, state || {});
 
   state.cfg = Object.assign({ sound: 'chime', vol: 0.6, warn: false, range: 14 }, state.cfg);
+  // auto-rolling meant personal time could run over without anyone noticing
+  if (!state.cfg.hold) { state.cfg.auto = false; state.cfg.hold = 1; }
 
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
@@ -578,20 +593,33 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   setInterval(() => { if (!document.hidden) syncNow(); }, 120000);
 
   // timer
-  // sounds. all generated with WebAudio, no files needed
+  // sounds. all generated with WebAudio, no files needed.
+  // the end-of-block sound gets queued on the audio clock when a block starts,
+  // because browsers slow down timers in background tabs and it used to ring late (or not at all)
   let audio = null;
+  let bells = [], bellsFor = 0, bellsClock = null, catching = null;
+  const NAG_EVERY = 60, NAGS = 15;
+
   function wakeAudio() {
-    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state !== 'running') audio.resume().then(() => { rebell(); drawTimer(); }).catch(() => {});
+      else if (state.t.run && bellsFor !== state.t.end) scheduleBells();
+    } catch (e) {}
   }
+  // any click or key wakes it, e.g. after the page was reloaded mid-block
+  document.addEventListener('pointerdown', wakeAudio);
+
   function tone(freq, start, dur, type = 'sine', vol = 1) {
     const osc = audio.createOscillator(), gain = audio.createGain();
     osc.type = type;
     osc.frequency.value = freq;
     osc.connect(gain); gain.connect(audio.destination);
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * state.cfg.vol * 0.35), start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * state.cfg.vol * 0.5), start + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.start(start); osc.stop(start + dur + 0.05);
+    if (catching) catching.push(gain);
   }
   const SOUNDS = {
     chime: t => { tone(784, t, 0.45); tone(1046, t + 0.3, 0.7); },
@@ -599,13 +627,46 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     soft: t => { tone(440, t, 1.1, 'sine', 0.7); tone(660, t + 0.45, 1.3, 'sine', 0.5); },
     beeps: t => { [0, 0.18, 0.36].forEach(o => tone(1000, t + o, 0.1, 'square', 0.3)); },
   };
+  const canPlay = () => audio && audio.state === 'running' && state.cfg.sound !== 'off' && state.cfg.vol > 0;
   function playSound(name = state.cfg.sound) {
     if (!audio || !SOUNDS[name] || !state.cfg.vol) return;
     try { SOUNDS[name](audio.currentTime + 0.02); } catch (e) {}
   }
-  function headsUp() {
-    if (!audio || state.cfg.sound === 'off' || !state.cfg.vol) return;
-    try { tone(880, audio.currentTime + 0.02, 0.35, 'sine', 0.5); } catch (e) {}
+  function headsUp(at) {
+    if (!canPlay()) return;
+    try { tone(880, at ?? audio.currentTime + 0.02, 0.35, 'sine', 0.5); } catch (e) {}
+  }
+
+  function cancelBells() {
+    bells.forEach(g => { try { g.disconnect(); } catch (e) {} });
+    bells = []; bellsFor = 0; bellsClock = null;
+  }
+  function scheduleBells() {
+    cancelBells();
+    if (!state.t.run || !canPlay()) return;
+    const left = (state.t.end - Date.now()) / 1000;
+    if (left <= 0) return;
+    const now = audio.currentTime + 0.02;
+    catching = bells;
+    try {
+      if (state.cfg.warn && state.t.len > 120 && left > 61) headsUp(now + left - 60);
+      SOUNDS[state.cfg.sound](now + left);
+      // keep reminding every minute until you move on
+      if (holds()) for (let i = 1; i <= NAGS; i++) SOUNDS[state.cfg.sound](now + left + i * NAG_EVERY);
+    } catch (e) {}
+    catching = null;
+    bellsFor = state.t.end;
+    bellsClock = { ctx: audio.currentTime, wall: Date.now() };
+  }
+  // redo the queue after a settings change
+  function rebell() {
+    if (state.t.run) scheduleBells();
+    else if (!state.t.over || !canPlay()) cancelBells();
+  }
+  // the audio clock stops when the laptop sleeps, the wall clock doesn't
+  function drifted() {
+    if (!bellsClock || !audio) return false;
+    return Math.abs((audio.currentTime - bellsClock.ctx) - (Date.now() - bellsClock.wall) / 1000) > 1.5;
   }
 
   let toastTimer;
@@ -616,92 +677,191 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     toastTimer = setTimeout(() => $('toast').classList.remove('on'), 1600);
   }
 
-  function notify(text) {
+  let note = null;
+  function notify(text, sticky) {
     try {
-      if ('Notification' in window && Notification.permission === 'granted') new Notification('Work day', { body: text });
+      if ('Notification' in window && Notification.permission === 'granted') {
+        note = new Notification('Work day', { body: text, tag: 'wdt', renotify: true, requireInteraction: !!sticky });
+        note.onclick = () => { window.focus(); note.close(); };
+      }
     } catch (e) {}
+  }
+  function closeNote() {
+    try { note && note.close(); } catch (e) {}
+    note = null;
+  }
+
+  // flashing page + tab title + favicon while time's up
+  function alarm(on) {
+    document.body.classList.toggle('alarm', on);
+  }
+  let iconNow = '';
+  function setIcon(color) {
+    if (color === iconNow) return;
+    iconNow = color;
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='${color}'/></svg>`;
+    $('icon').href = color ? 'data:image/svg+xml,' + encodeURIComponent(svg) : 'data:,';
   }
 
   const lengthOf = phase => (phase === 'work' ? state.cfg.w : state.cfg.p) * 60;
-  const secondsLeft = () => state.t.run ? Math.max(0, Math.round((state.t.end - Date.now()) / 1000)) : state.t.left;
+  const secondsLeft = () => state.t.over ? 0 : state.t.run ? Math.max(0, Math.round((state.t.end - Date.now()) / 1000)) : state.t.left;
+  const overSecs = () => state.t.over ? Math.max(0, Math.round((Date.now() - state.t.end) / 1000)) : 0;
+  const MAX_OVER = 120 * 60; // left it running overnight? don't log 14 hours of personal time
+  // wait for a check-in at the end of a block, unless you turned that off
+  const holds = () => !(state.cfg.mode === 'switch' && state.cfg.auto);
+  const nextPhase = p => state.cfg.mode === 'switch' && p === 'work' ? 'personal' : 'work';
+  const clockText = s => s >= 3600
+    ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`
+    : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 
-  function logSession(kind, seconds) {
+  function logSession(kind, seconds, over = 0, at = Date.now()) {
     const m = Math.round(seconds / 60);
     if (m < 1) return;
-    const k = todayKey();
-    day(k).sessions.push({ kind, min: m, at: Date.now() });
+    const k = dateKey(new Date(at));
+    const rec = { kind, min: m, at };
+    if (over >= 60) rec.over = Math.round(over / 60);
+    day(k).sessions.push(rec);
     changed(k);
     showFigures();
     if (k === selected) showProgress();
     showHistory();
   }
 
-  function endPhase(early) {
-    const finished = state.t.phase;
-    logSession(finished, early ? state.t.len - secondsLeft() : state.t.len);
-
-    state.t.phase = state.cfg.mode === 'switch' && finished === 'work' ? 'personal' : 'work';
-    state.t.len = state.t.left = lengthOf(state.t.phase);
+  function begin(phase, run) {
+    state.t.phase = phase;
+    state.t.len = state.t.left = lengthOf(phase);
     state.t.warned = false;
-
-    const keepGoing = state.t.run && state.cfg.mode === 'switch' && state.cfg.auto;
-    state.t.run = keepGoing;
-    if (keepGoing) state.t.end = Date.now() + state.t.left * 1000;
+    state.t.over = false;
+    state.t.run = run;
+    if (run) state.t.end = Date.now() + state.t.left * 1000;
     save();
-
-    if (!early) {
-      playSound();
-      if (finished === 'personal') notify('Back to work.');
-      else notify(state.cfg.mode === 'switch' ? 'Nice. Personal time.' : 'Block done. Take a breather.');
-    }
+    if (run) scheduleBells(); else cancelBells();
     drawTimer();
   }
 
+  // the block ran out by itself
+  let lastNag = 0;
+  function timeUp() {
+    const finished = state.t.phase, rang = bellsFor === state.t.end;
+    const wait = holds();
+    if (wait) {
+      state.t.run = false;
+      state.t.over = true;
+      state.t.left = 0;
+      lastNag = 0;
+      save();
+      alarm(true);
+    } else {
+      logSession(finished, state.t.len, 0, state.t.end);
+      begin(nextPhase(finished), true);
+    }
+    if (!rang && canPlay()) playSound();
+    if (finished === 'personal') notify("Personal time's up. Back to work.", wait);
+    else notify(state.cfg.mode === 'switch' ? 'Work block done. Personal time.' : 'Block done. Take a breather.', wait);
+    drawTimer();
+  }
+
+  // log the block that just finished, overtime and all
+  function closeOut() {
+    const over = Math.min(overSecs(), MAX_OVER);
+    logSession(state.t.phase, state.t.len + over, over, state.t.end);
+    state.t.over = false;
+    save();
+    cancelBells();
+    closeNote();
+    alarm(false);
+  }
+  function settle() {
+    if (state.t.over) closeOut();
+  }
+
   function drawTimer() {
-    const left = secondsLeft();
-    const text = `${pad(Math.floor(left / 60))}:${pad(left % 60)}`;
+    const over = state.t.over;
     const personal = state.t.phase === 'personal';
+    const sw = state.cfg.mode === 'switch';
+    const name = personal ? 'Personal' : (sw ? 'Work' : 'Focus');
+    const left = secondsLeft();
+    const text = over ? '+' + clockText(overSecs()) : clockText(left);
 
     $('clock').textContent = text;
-    $('phase').textContent = personal ? 'Personal' : (state.cfg.mode === 'switch' ? 'Work' : 'Focus');
-    $('dial').classList.toggle('personal', personal);
-    $('next').textContent = state.cfg.mode === 'switch'
-      ? `then ${personal ? state.cfg.w + ' min work' : state.cfg.p + ' min personal'}`
-      : '';
+    $('dial').classList.toggle('personal', personal && !over);
+    $('dial').classList.toggle('over', !!over);
+
+    let go;
+    if (over) {
+      go = personal ? 'Back to work' : (sw ? 'Start personal' : 'Done');
+      $('phase').textContent = personal ? "Personal time's up" : (sw ? "Work block's up" : 'Block done');
+      $('next').textContent = `still counting as ${name.toLowerCase()}`;
+    } else {
+      go = state.t.run ? 'Pause' : (left < state.t.len ? 'Resume' : 'Start');
+      $('phase').textContent = name;
+      $('next').textContent = sw ? `then ${personal ? state.cfg.w + ' min work' : state.cfg.p + ' min personal'}` : '';
+    }
+    $('start').textContent = go;
+    $('skip').hidden = !!over;
+    $('skip').textContent = sw ? (personal ? 'Back to work now' : 'Break now') : 'Finish early';
+    $('reset').textContent = over ? 'Stop' : 'Reset';
 
     const C = 2 * Math.PI * 94;
-    const frac = state.t.len ? left / state.t.len : 1;
+    const frac = over ? 1 : state.t.len ? left / state.t.len : 1;
     $('arc').style.strokeDasharray = C;
     $('arc').style.strokeDashoffset = C * (1 - frac);
 
-    $('start').textContent = state.t.run ? 'Pause' : (left < state.t.len ? 'Resume' : 'Start');
-    document.title = state.t.run ? `${text} · ${personal ? 'Personal' : 'Work'}` : 'Work day tracker';
+    const blink = Math.floor(Date.now() / 1000) % 2 === 0;
+    if (over) {
+      document.title = blink ? `⏰ ${go}` : `${text} over`;
+      setIcon(blink ? '#e8590c' : '');
+    } else {
+      document.title = state.t.run ? `${text} · ${name}` : 'Work day tracker';
+      setIcon(state.t.run ? (personal ? '#86868b' : '#0070c9') : '');
+    }
+    $('wake').hidden = !((state.t.run || over) && state.cfg.sound !== 'off' && state.cfg.vol > 0 && !(audio && audio.state === 'running'));
   }
 
   setInterval(() => {
-    if (state.t.run && secondsLeft() <= 0) return endPhase(false);
-    if (state.t.run && state.cfg.warn && !state.t.warned && state.t.len > 120 && secondsLeft() <= 60) {
+    if (state.t.run && secondsLeft() <= 0) return timeUp();
+    const queued = bellsFor && bellsFor === state.t.end;
+    if (state.t.run && queued && drifted()) scheduleBells();
+    // fallbacks for when nothing could be queued (sound was asleep when the block started)
+    if (state.t.run && !queued && state.cfg.warn && !state.t.warned && state.t.len > 120 && secondsLeft() <= 60) {
       state.t.warned = true;
       save();
       headsUp();
     }
+    if (state.t.over && !queued) {
+      const n = Math.floor(overSecs() / NAG_EVERY);
+      if (n > lastNag && n <= NAGS) { lastNag = n; if (canPlay()) playSound(); }
+    }
     drawTimer();
   }, 250);
+
+  if (state.t.over) { alarm(true); lastNag = Math.floor(overSecs() / NAG_EVERY); }
 
   $('start').onclick = () => {
     // browsers won't allow sound/notifications until you click something
     wakeAudio();
     try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) {}
 
-    if (state.t.run) { state.t.left = secondsLeft(); state.t.run = false; }
-    else { state.t.end = Date.now() + state.t.left * 1000; state.t.run = true; }
+    if (state.t.over) {
+      const finished = state.t.phase;
+      closeOut();
+      begin(nextPhase(finished), state.cfg.mode === 'switch');
+      return;
+    }
+    if (state.t.run) { state.t.left = secondsLeft(); state.t.run = false; cancelBells(); }
+    else { state.t.end = Date.now() + state.t.left * 1000; state.t.run = true; scheduleBells(); }
     save(); drawTimer();
   };
-  $('skip').onclick = () => endPhase(true);
+  // cut the block short and move on. keeps running if it was running
+  $('skip').onclick = () => {
+    if (state.t.over) return $('start').click();
+    const finished = state.t.phase, was = state.t.run;
+    logSession(finished, state.t.len - secondsLeft());
+    begin(nextPhase(finished), was && state.cfg.mode === 'switch');
+  };
   $('reset').onclick = () => {
-    state.t.phase = 'work'; state.t.run = false; state.t.warned = false;
-    state.t.len = state.t.left = lengthOf('work');
-    save(); drawTimer();
+    settle();
+    begin('work', false);
   };
   $('distracted').onclick = () => {
     const k = todayKey();
@@ -713,7 +873,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   };
 
   function settingsChanged() {
-    if (!state.t.run) { state.t.len = state.t.left = lengthOf(state.t.phase); state.t.warned = false; }
+    if (!state.t.run) { state.t.len = state.t.left = lengthOf(state.t.phase); state.t.warned = false; cancelBells(); }
     save(); showSettings(); drawTimer();
   }
   function showSettings() {
@@ -736,6 +896,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   $('modes').onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
+    settle();
     state.cfg.mode = b.dataset.mode;
     state.t.phase = 'work';
     state.t.run = false;
@@ -745,6 +906,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   $('presets').onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
+    settle();
     state.cfg.w = +b.dataset.w;
     if (b.dataset.p) state.cfg.p = +b.dataset.p;
     state.t.run = false;
@@ -752,12 +914,12 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   };
   $('workMin').onchange = () => { state.cfg.w = Math.max(1, Math.min(240, +$('workMin').value || 25)); settingsChanged(); };
   $('personalMin').onchange = () => { state.cfg.p = Math.max(1, Math.min(120, +$('personalMin').value || 5)); settingsChanged(); };
-  $('auto').onchange = () => { state.cfg.auto = $('auto').checked; save(); };
-  $('sound').onchange = () => { state.cfg.sound = $('sound').value; save(); wakeAudio(); playSound(); };
+  $('auto').onchange = () => { state.cfg.auto = $('auto').checked; save(); rebell(); };
+  $('sound').onchange = () => { state.cfg.sound = $('sound').value; save(); wakeAudio(); playSound(); rebell(); };
   $('vol').oninput = () => { state.cfg.vol = +$('vol').value; save(); };
-  $('vol').onchange = () => { wakeAudio(); playSound(); };
+  $('vol').onchange = () => { wakeAudio(); playSound(); rebell(); };
   $('testSound').onclick = () => { wakeAudio(); playSound(state.cfg.sound === 'off' ? 'chime' : state.cfg.sound); };
-  $('warn').onchange = () => { state.cfg.warn = $('warn').checked; save(); };
+  $('warn').onchange = () => { state.cfg.warn = $('warn').checked; save(); rebell(); };
 
   // keyboard
   $('showKeys').onclick = () => $('keysDialog').showModal();
@@ -769,7 +931,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   }
   const KEYS = {
     ' ': () => $('start').click(),
-    s: () => { $('skip').click(); toast('Skipped'); },
+    s: () => { const label = $('skip').textContent; $('skip').click(); toast(label); },
     r: () => { $('reset').click(); toast('Timer reset'); },
     d: () => { $('distracted').click(); toast('Distraction logged'); },
     f: () => $('modes').querySelector('[data-mode=focus]').click(),
@@ -777,7 +939,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
     m: () => {
       if (state.cfg.sound === 'off') state.cfg.sound = state.cfg.lastSound || 'chime';
       else { state.cfg.lastSound = state.cfg.sound; state.cfg.sound = 'off'; }
-      save(); showSettings();
+      save(); showSettings(); rebell();
       toast(state.cfg.sound === 'off' ? 'Sound off' : 'Sound on');
     },
     l: () => {
@@ -807,13 +969,15 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   // today's figures
   function totals(d) {
     const work = (d.sessions || []).filter(s => s.kind === 'work');
-    return { focus: work.reduce((a, s) => a + s.min, 0), blocks: work.length, dist: d.dist || 0 };
+    const over = (d.sessions || []).filter(s => s.kind === 'personal').reduce((a, s) => a + (s.over || 0), 0);
+    return { focus: work.reduce((a, s) => a + s.min, 0), blocks: work.length, dist: d.dist || 0, over };
   }
   function showFigures() {
     const t = totals(day(todayKey()));
     $('focusToday').textContent = mins(t.focus);
     $('blocksToday').textContent = t.blocks;
     $('distToday').textContent = t.dist;
+    $('overToday').textContent = mins(t.over);
     $('today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
@@ -1223,7 +1387,7 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
   };
 
   // go
-  if (state.t.run && secondsLeft() <= 0) endPhase(false);
+  if (state.t.run && secondsLeft() <= 0) timeUp();
   if (!state.t.len) state.t.len = state.t.left = lengthOf('work');
   showSettings(); showFigures(); showDay(); drawTimer();
   if (sync) syncNow();
