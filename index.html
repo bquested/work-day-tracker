@@ -421,7 +421,8 @@ footer div { max-width: 980px; margin: 0 auto; border-top: 1px solid var(--line)
       const s = e && e.status;
       syncStatus(
         s === 401 ? "GitHub sync: token rejected. It may have expired." :
-        s === 403 || s === 404 ? "GitHub sync: this token can't write to that repo." :
+        s === 404 ? `GitHub sync: can't find ${sync.repo}. Check the name, and that the token was given access to it.` :
+        s === 403 ? "GitHub sync: the token can see the repo but can't write. Set Contents to read and write." :
         "GitHub sync didn't work just now. It'll try again."
       );
     }
